@@ -18,11 +18,11 @@ The production bundle is static in `dist/`. It can be served at a root or subpat
 
 ## Personal handwriting
 
-Go to **Handwriting → Import profile (.json)** and choose your private profile. The profile contains individual masked character images with separate body and heading variants. No original documents, personal identifiers, extracted glyphs, or model weights are included in the public repository. Your imported profile and document are saved in browser local storage, subject to browser storage limits. Save a local profile backup before clearing site data.
+The default **Owner’s handwriting** preset contains the owner’s explicitly approved isolated character images. Choose **Your handwriting** or **Handwriting → Import your handwriting (.json)** to use your own private profile. The profile contains individual masked character images with separate body and heading variants. The public repository includes only the owner-approved preset of isolated glyphs; no original documents, personal identifiers, visitor profiles, or model weights are included. Your imported profile and document are saved in browser local storage, subject to browser storage limits. Save a local profile backup before clearing site data.
 
 **Add a character from photo** allows you to import a local image, select a single handwritten character, assign a label/style, tune the ink cutoff and baseline, and add it to your profile. The photo never leaves the browser. Use only your own handwriting or samples you have consent to use.
 
-The public demo uses the open-source Caveat font (SIL Open Font License, bundled via Fontsource). When a personalized profile lacks a character, the app identifies the fallback characters in the preview. It never claims the demo font is your personal handwriting.
+The fallback uses the open-source Caveat font (SIL Open Font License, bundled via Fontsource). When a personalized profile lacks a character, the app identifies the fallback characters in the preview. It never claims the demo font is your personal handwriting.
 
 ## Supported content
 
