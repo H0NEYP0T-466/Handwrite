@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">Handwrite</title>
+  <desc id="desc">A green banner with a document editor on the left of an arrow and a handwritten-style A4 page on the right.</desc>
+  <rect x="1" y="1" width="1198" height="298" rx="22" fill="#174a40"/>
+  <path d="M2 220 Q172 157 345 245 T692 208 V298 H22 Q2 298 2 278Z" fill="#20594c" opacity=".8"/>
+  <g font-family="system-ui,-apple-system,Segoe UI,Arial,sans-serif">
+    <rect x="48" y="40" width="42" height="42" rx="10" fill="#e5f0e9"/>
+    <text x="61" y="67" fill="#174a40" font-size="22" font-weight="750">H</text>
+    <path d="m75 73 5-2 8-8-3-3-8 8z" fill="#568d79"/>
+    <text x="48" y="149" font-size="62" font-weight="750" letter-spacing="-2" fill="#fafcf8">Handwrite</text>
+    <text x="51" y="187" font-size="23" fill="#d9e8df">Your words, in your handwriting.</text>
+    <rect x="50" y="217" width="139" height="30" rx="15" fill="#336b5a"/>
+    <text x="69" y="237" font-size="14" fill="#f2f8f3" font-weight="600">Browser-based</text>
+    <rect x="200" y="217" width="112" height="30" rx="15" fill="#336b5a"/>
+    <text x="218" y="237" font-size="14" fill="#f2f8f3" font-weight="600">A4 · PDF</text>
+    <rect x="565" y="61" width="245" height="176" rx="12" fill="#092f2a" opacity=".36"/>
+    <rect x="558" y="54" width="245" height="176" rx="12" fill="#f0f4ef"/>
+    <path d="M558 66a12 12 0 0 1 12-12h221a12 12 0 0 1 12 12v23H558z" fill="#dce8e0"/>
+    <circle cx="576" cy="72" r="4" fill="#679385"/><circle cx="590" cy="72" r="4" fill="#93b2a7"/><circle cx="604" cy="72" r="4" fill="#aabdb4"/>
+    <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="14">
+      <text x="575" y="114" fill="#215d4e"># Study notes</text>
+      <text x="575" y="140" fill="#445850">- Keep it simple.</text>
+      <text x="575" y="165" fill="#445850">- Learn by doing.</text>
+      <text x="575" y="196" fill="#215d4e">x^2 + y^2 = r^2</text>
+    </g>
+    <path d="M822 143h50m-11-11 11 11-11 11" fill="none" stroke="#b4ddc8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="910" y="28" width="174" height="246" rx="3" fill="#092f2a" opacity=".35"/>
+    <rect x="902" y="20" width="174" height="246" rx="3" fill="#fffdf8"/>
+    <path d="M918 75h142m-142 24h142m-142 24h142m-142 24h142m-142 24h142m-142 24h142m-142 24h142" stroke="#e2e7e0" stroke-width="1"/>
+    <path d="M930 56q12-13 13-3t12-2q6-5 8 4t15-2q5-4 8 1t11-4m6 2q9-9 13 0t15-2" fill="none" stroke="#294c78" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M930 67h105" stroke="#294c78" stroke-width="1.4" stroke-linecap="round"/>
+    <g fill="none" stroke="#294c78" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="923" cy="88" r="1.3" fill="#294c78"/>
+      <path d="M930 89q9-13 11-2t11 0q7-8 9 0t10-2m6 1q6-11 11-2t11 0q7-6 13 1t11-1"/>
+      <circle cx="923" cy="113" r="1.3" fill="#294c78"/>
+      <path d="M930 113q8-11 10 1t14-4q3-3 9 3t11-2m7 0q8-8 9 2t13-1q9-6 13 2t10-2"/>
+      <path d="M930 155l9 11m-9 0 9-11m5-8 5-5 2 4-6 5h8m9 10h12m-6-6v12m14-12q5 5 5 10l-4 7m8-17q-3 10-8 12m11-20 5-5 2 4-6 5h8m9 7h12m-12 5h12m8-8 2 10 3-10 6 2m5-13 5-5 2 4-6 5h8"/>
+    </g>
+    <path d="m1055 244 28-86 15 5-29 86-12 12z" fill="#508d77" stroke="#d1e7da" stroke-width="1.5"/>
+    <path d="m1055 244 14 5-12 12z" fill="#f1d1a6"/><path d="m1059 254 4 2-6 5z" fill="#1d4d41"/>
+    <rect x="1070" y="44" width="75" height="30" rx="15" fill="#edf7ef"/>
+    <text x="1087" y="64" font-size="14" font-weight="700" fill="#174a40">A4 PDF</text>
+  </g>
+</svg>
