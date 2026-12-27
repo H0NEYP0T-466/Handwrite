@@ -75,6 +75,34 @@ export function colored(g:LoadedGlyph,color:string,strength=1.8,weight=.25):HTML
   if(g.colors.size>=10)g.colors.clear()
   g.colors.set(key,c);return c
 }
+// The photographed marker labels have broad vertical strokes and finer
+// cross-strokes. Form a small slanted chisel imprint from each captured
+// character's alpha mask (maximum coverage, not layered opacity).
+export function markerGlyph(g:LoadedGlyph,color:string,strength:number,weight:number){
+  const pxPerEm=g.bitmap.width/g.width,pyPerEm=g.bitmap.height/g.height
+  const radius=Math.max(1,Math.round(pxPerEm*(.027+weight*.018)))
+  const padX=radius+1,padY=Math.max(2,Math.ceil(radius*.22*pyPerEm/pxPerEm)+1)
+  const key='marker|'+color+'|'+strength+'|'+weight
+  let c=g.colors.get(key)
+  if(c)return {canvas:c,padX,padY}
+  c=document.createElement('canvas');c.width=g.bitmap.width+2*padX;c.height=g.bitmap.height+2*padY
+  const ctx=c.getContext('2d')!;ctx.drawImage(g.bitmap,padX,padY)
+  const im=ctx.getImageData(0,0,c.width,c.height),src=new Uint8ClampedArray(im.data),w=c.width,h=c.height
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    let a=0
+    for(let dx=-radius;dx<=radius;dx++){
+      const xx=x+dx,yy=y+Math.round(dx*.18*pyPerEm/pxPerEm)
+      if(xx<0||xx>=w||yy<0||yy>=h)continue
+      const coverage=1-.23*Math.abs(dx)/radius
+      a=Math.max(a,src[(yy*w+xx)*4+3]*coverage)
+    }
+    im.data[(y*w+x)*4+3]=a<13?0:Math.min(255,(a-12)*Math.max(1.75,strength))
+  }
+  ctx.putImageData(im,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle=color;ctx.fillRect(0,0,w,h)
+  if(g.colors.size>=10)g.colors.clear()
+  g.colors.set(key,c)
+  return {canvas:c,padX,padY}
+}
 export function countProfile(p:Profile|null){return p?{body:Object.keys(p.glyphs.body).length,heading:Object.keys(p.glyphs.heading).length,variants:Object.values(p.glyphs).flatMap(Object.values).reduce((n,v)=>n+v.length,0)}:{body:0,heading:0,variants:0}}
 export function newProfile():Profile{return {version:1,name:'My handwriting',glyphs:{body:{},heading:{}}}}
 export function cropGlyph(source:HTMLImageElement,rect:{x:number;y:number;w:number;h:number},char:string,threshold:number,baseline:number):Glyph {

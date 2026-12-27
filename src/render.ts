@@ -1,22 +1,22 @@
 import {parseDocument,mathText,flowNodes,chartData,diagramGraph,assignmentRows} from './document'
-import {colored,type LoadedProfile,type Style,type LoadedGlyph} from './profile'
+import {colored,markerGlyph,type LoadedProfile,type Style,type LoadedGlyph} from './profile'
 export const A4={width:794,height:1123}
 export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;inkStrength:number;penWeight:number;pageNumbers:boolean;variation:boolean}
-export const defaults:Settings={size:26,lineHeight:1.94,margin:65,paper:'plain',ink:'#22385c',headingInk:'#1c3876',inkStrength:1.35,penWeight:.07,pageNumbers:true,variation:true}
+export const defaults:Settings={size:26,lineHeight:1.94,margin:65,paper:'plain',ink:'#22385c',headingInk:'#111111',inkStrength:1.35,penWeight:.07,pageNumbers:true,variation:true}
 export interface Result{pages:HTMLCanvasElement[];fallback:string[];glyphCount:number;personalized:number;warnings:string[]}
 const range=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))
 const hash=(s:string)=>{let n=2166136261;for(let i=0;i<s.length;i++)n=Math.imul(n^s.charCodeAt(i),16777619);return n>>>0}
 const replaceInline=(s:string)=>s.replace(/\$([^$]+)\$/g,(_,m)=>mathText(m))
 export function renderDocument(text:string,profile:LoadedProfile|null,settings:Settings,scale=1.4):Result{
  const cfg={...settings,size:range(settings.size,14,44),lineHeight:range(settings.lineHeight,1.2,2.3),margin:range(settings.margin,32,125)}, W=A4.width,H=A4.height,R=W-cfg.margin,B=H-cfg.margin-20
- const pages:HTMLCanvasElement[]=[];let ctx:CanvasRenderingContext2D;let y=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
+ const pages:HTMLCanvasElement[]=[];let ctx:CanvasRenderingContext2D;let y=0,markerBottom=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
  function font(size:number,style:Style){return `${style==='heading'?700:400} ${size*1.13}px Caveat, cursive`}
  function variants(ch:string,style:Style):LoadedGlyph[]|undefined{return profile?.glyphs[style]?.[ch]?.length?profile.glyphs[style][ch]:profile?.glyphs.body[ch]}
  function layoutString(s:string,size:number,style:Style){
    const chars=Array.from(s);return chars.map((ch,i)=>{
      const before=chars[i-1]||'',after=chars[i+1]||'',gs=variants(ch,style)
      let glyph:LoadedGlyph|undefined,advance:number
-     if(ch===' '||ch==='\t')advance=(profile?.layout?.space??.34)*size*(ch==='\t'?4:1)
+     if(ch===' '||ch==='\t')advance=(style==='heading'?Math.min(profile?.layout?.space??.42,.62):(profile?.layout?.space??.34))*size*(ch==='\t'?4:1)
      else if(gs?.length){
        // Deterministic contextual alternate selection: measurement and rendering
        // use the exact same captured form and its own advance.
@@ -26,6 +26,8 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
          const adjust=profile.layout.pairs[ch+after]||0
          advance=Math.max(glyph.width*.70*size,advance+adjust*size)
        }
+       // Reserve room for the marker's wider stroke instead of changing body spacing.
+       if(style==='heading')advance+=size*.035
      }else{ctx.font=font(size,style);advance=ctx.measureText(ch).width}
      return {ch,glyph,advance}
    })
@@ -38,15 +40,18 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
      glyphCount++
      if(g){
        const h=g.height*size,w=g.width*size
-       const actualHeading=style==='heading'&&!profile?.glyphs.heading[ch]?.length
-       const image=colored(g,ink,cfg.inkStrength,cfg.penWeight)
-       const left=x-w/g.bitmap.width,top=baseline-g.baseline*size-h/g.bitmap.height
-       const dw=w*(g.bitmap.width+2)/g.bitmap.width,dh=h*(g.bitmap.height+2)/g.bitmap.height
-       ctx.drawImage(image,left,top,dw,dh)
-       if(actualHeading)ctx.drawImage(image,left+.3,top,dw,dh)
+       if(style==='heading'){
+         const m=markerGlyph(g,ink,cfg.inkStrength,cfg.penWeight)
+         const sx=w/g.bitmap.width,sy=h/g.bitmap.height
+         ctx.drawImage(m.canvas,x-m.padX*sx,baseline-g.baseline*size-m.padY*sy,m.canvas.width*sx,m.canvas.height*sy)
+       }else{
+         const image=colored(g,ink,cfg.inkStrength,cfg.penWeight)
+         const left=x-w/g.bitmap.width,top=baseline-g.baseline*size-h/g.bitmap.height
+         ctx.drawImage(image,left,top,w*(g.bitmap.width+2)/g.bitmap.width,h*(g.bitmap.height+2)/g.bitmap.height)
+       }
        personalized++
      }else{
-       fallback.add(ch);ctx.font=font(size,style);ctx.fillStyle=ink;ctx.textBaseline='alphabetic';ctx.fillText(ch,x,baseline)
+       fallback.add(ch);ctx.font=font(size,style);ctx.fillStyle=ink;ctx.textBaseline='alphabetic';if(style==='heading'){ctx.strokeStyle=ink;ctx.lineJoin='round';ctx.lineWidth=size*.026;ctx.strokeText(ch,x,baseline)}ctx.fillText(ch,x,baseline)
      }
      serial++;x+=advance
    }
@@ -77,12 +82,25 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
      if(cfg.paper==='grid'){for(let xx=cfg.margin;xx<W-22;xx+=22){ctx.beginPath();ctx.moveTo(xx,22);ctx.lineTo(xx,H-22);ctx.stroke()}}
      else{ctx.strokeStyle='#e8c0c0';ctx.beginPath();ctx.moveTo(cfg.margin-13,15);ctx.lineTo(cfg.margin-13,H-15);ctx.stroke()}
    }
-   pages.push(c);y=cfg.margin+cfg.size
+   pages.push(c);y=cfg.margin+cfg.size;markerBottom=0
  }
  const ensure=(height:number)=>{if(y+height>B)page()}
  function line(s:string,size=cfg.size,style:Style='body',indent=0,ink=style==='heading'?cfg.headingInk:cfg.ink,preserve=false){
-   const lh=size*cfg.lineHeight
-   for(const t of wrap(s,size,style,R-cfg.margin-indent,preserve)){ensure(size*.95);textAt(t,cfg.margin+indent,y,size,style,ink);y+=lh}
+   const lh=size*(style==='heading'?Math.min(1.45,cfg.lineHeight):cfg.lineHeight)
+   for(const t of wrap(s,size,style,R-cfg.margin-indent,preserve)){
+     const marker=style==='heading'
+     // Some captured letters have very long descenders. Keep their complete
+     // ink silhouette clear of the next heading or body line.
+     const extents=marker||markerBottom>0?layoutString(t,size,style):[]
+     const asc=extents.reduce((h,x)=>Math.max(h,x.glyph?.baseline??.90),.90)*size
+     const desc=extents.reduce((h,x)=>Math.max(h,x.glyph?x.glyph.height-x.glyph.baseline:.20),.15)*size
+     if(markerBottom>0)y=Math.max(y,markerBottom+asc+cfg.size*.12)
+     ensure(marker?Math.max(size*.95,desc+size*.12):size*.95)
+     if(marker)y=Math.max(y,cfg.margin+asc)
+     textAt(t,cfg.margin+indent,y,size,style,ink)
+     markerBottom=marker?y+desc:0
+     y+=marker?Math.max(lh,desc+cfg.size*1.13):lh
+   }
  }
  function assignment(t:string){
    const markerSize=cfg.size*1.65, valueSize=cfg.size*.98, rowHeight=markerSize*1.36
@@ -100,7 +118,6 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
      if(marker){const z=markerSize*labelScale;ctx.drawImage(marker.bitmap,cfg.margin,y-marker.baseline*z,marker.width*z,marker.height*z);const chars=Array.from(label.replace(/\s/g,''));glyphCount+=chars.length;personalized+=chars.length}
      else{
        textAt(label,cfg.margin,y,fallbackSize,'heading','#111111',maxLabelW)
-       textAt(label,cfg.margin+.5,y,fallbackSize,'heading','#111111',maxLabelW)
      }
      parts.forEach((v,i)=>textAt(v,xx,y+i*valueSize*cfg.lineHeight,valueSize,'body',cfg.ink,available))
      y+=rowHeight+extra
@@ -173,7 +190,7 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
  page()
  for(const block of parseDocument(text)){
    if(block.kind==='break'){if(y>cfg.margin+cfg.size+1)page();continue}
-   if(block.kind==='heading'){const sz=cfg.size*(block.level===1?1.4:block.level===2?1.18:1.05);ensure(sz*2.1);y+=cfg.size*.18;line(replaceInline(block.text),sz,'heading');y+=cfg.size*.15}
+   if(block.kind==='heading'){const sz=cfg.size*(block.level===1?1.64:block.level===2?1.48:1.22);ensure(sz*2.1);y=Math.max(y+cfg.size*.18,cfg.margin+sz*1.02);line(replaceInline(block.text),sz,'heading');y+=cfg.size*.15}
    else if(block.kind==='paragraph'){if(!block.text.trim())y+=cfg.size*.55;else line(replaceInline(block.text))}
    else if(block.kind==='code'){y+=cfg.size*.22;block.text.split('\n').forEach(s=>line(s,cfg.size*.86,'body',16,cfg.ink,true));y+=cfg.size*.28}
    else if(block.kind==='assignment')assignment(block.text)

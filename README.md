@@ -39,7 +39,7 @@ No backend, API key, account or paid service is needed.
 | --- | --- |
 | Personalized characters | Use the built-in captured glyphs or import your own handwriting profile. |
 | Assignment header | Insert six editable fields with black marker labels, handwritten values and a divider. |
-| Structured content | Render text, headings, lists, tables, fenced code, basic equations, fractions, flowcharts, branching diagrams and horizontal bar charts. |
+| Structured content | Render text, bold black marker headings, lists, tables, fenced code, basic equations, fractions, flowcharts, branching diagrams and horizontal bar charts. |
 | Page setup | Choose plain, ruled or grid paper; adjust size, margins, spacing, ink colors, intensity and pen thickness. |
 | Page preview and export | Preview A4 portrait pages, navigate between them and export PDF or PNG. |
 | Local editing | Retain the document and custom handwriting profile in browser storage. |
@@ -52,7 +52,7 @@ The built-in handwriting profile uses extracted black marker forms of the generi
 
 ### Supported formatting
 
-The editor accepts Markdown-style blocks. It is not a full Markdown or LaTeX engine.
+The editor accepts Markdown-style blocks. Headings (`#`, `##`, `###`) use a bold marker nib with black ink by default, while body text retains its selected pen color. Change the heading color in Page setup. It is not a full Markdown or LaTeX engine.
 
 | Content | Syntax |
 | --- | --- |
@@ -260,9 +260,10 @@ From a separate terminal inside the repository:
 ```bash
 python tests/smoke.py http://127.0.0.1:8765 public/owner-profile.json /tmp/handwrite-smoke
 python tests/assignment-smoke.py http://127.0.0.1:8765 /tmp/handwrite-assignment
+python tests/marker-smoke.py http://127.0.0.1:8765 /tmp/handwrite-marker
 ```
 
-The smoke tests exercise profile import and selection, mixed-content pagination, offline PDF/PNG export, persistence, phone-width layout and assignment header insertion/editing. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+The smoke tests exercise profile import and selection, mixed-content pagination, offline PDF/PNG export, persistence, phone-width layout, assignment header insertion/editing and black marker heading migration. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 ## Support and license
 
