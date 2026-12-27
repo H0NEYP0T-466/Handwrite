@@ -1,8 +1,8 @@
 import {parseDocument,mathText,flowNodes,chartData,diagramGraph} from './document'
 import {colored,type LoadedProfile,type Style,type LoadedGlyph} from './profile'
 export const A4={width:794,height:1123}
-export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;pageNumbers:boolean;variation:boolean}
-export const defaults:Settings={size:26,lineHeight:1.58,margin:65,paper:'plain',ink:'#22385c',headingInk:'#1c3876',pageNumbers:true,variation:true}
+export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;inkStrength:number;penWeight:number;pageNumbers:boolean;variation:boolean}
+export const defaults:Settings={size:26,lineHeight:1.58,margin:65,paper:'plain',ink:'#22385c',headingInk:'#1c3876',inkStrength:1.8,penWeight:.25,pageNumbers:true,variation:true}
 export interface Result{pages:HTMLCanvasElement[];fallback:string[];glyphCount:number;personalized:number;warnings:string[]}
 const range=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))
 const hash=(s:string)=>{let n=2166136261;for(let i=0;i<s.length;i++)n=Math.imul(n^s.charCodeAt(i),16777619);return n>>>0}
@@ -29,9 +29,9 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
        const index=cfg.variation?hash(ch+':'+serial)%gs.length:0
        const g=gs[index], h=g.height*size, w=Math.min(g.width*size,advance*.99)
        const actualHeading=style==='heading'&&!profile?.glyphs.heading[ch]?.length
-       const image=colored(g,ink)
-       ctx.drawImage(image,x+(advance-w)*.25,baseline-g.baseline*size,w,h)
-       if(actualHeading)ctx.drawImage(image,x+(advance-w)*.25+.35,baseline-g.baseline*size,w,h)
+       const image=colored(g,ink,cfg.inkStrength,cfg.penWeight)
+       ctx.drawImage(image,x+(advance-w)*.25-w/g.bitmap.width,baseline-g.baseline*size-h/g.bitmap.height,w*(g.bitmap.width+2)/g.bitmap.width,h*(g.bitmap.height+2)/g.bitmap.height)
+       if(actualHeading)ctx.drawImage(image,x+(advance-w)*.25+.35-w/g.bitmap.width,baseline-g.baseline*size-h/g.bitmap.height,w*(g.bitmap.width+2)/g.bitmap.width,h*(g.bitmap.height+2)/g.bitmap.height)
        personalized++
      }else{
        fallback.add(ch)

@@ -36,12 +36,27 @@ export async function loadProfile(p:Profile|null):Promise<LoadedProfile|null>{
   })))
   return {name:p.name,glyphs}
 }
-export function colored(g:LoadedGlyph,color:string):HTMLCanvasElement{
-  const existing=g.colors.get(color);if(existing)return existing
-  const c=document.createElement('canvas');c.width=g.bitmap.width;c.height=g.bitmap.height
-  const ctx=c.getContext('2d')!;ctx.drawImage(g.bitmap,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height)
-  if(g.colors.size>=8)g.colors.clear()
-  g.colors.set(color,c);return c
+export function colored(g:LoadedGlyph,color:string,strength=1.8,weight=.25):HTMLCanvasElement{
+  const key=color+'|'+strength+'|'+weight,existing=g.colors.get(key);if(existing)return existing
+  const c=document.createElement('canvas');c.width=g.bitmap.width+2;c.height=g.bitmap.height+2
+  const ctx=c.getContext('2d')!;ctx.drawImage(g.bitmap,1,1)
+  const im=ctx.getImageData(0,0,c.width,c.height),src=new Uint8ClampedArray(im.data)
+  const w=c.width,h=c.height
+  // Darken scanned ink while rejecting faint background noise. A small optional
+  // dilation increases the apparent pen width without replacing character shapes.
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4+3;let a=src[i],near=0
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(x+dx<0||x+dx>=w||y+dy<0||y+dy>=h||(!dx&&!dy))continue
+      near=Math.max(near,src[((y+dy)*w+x+dx)*4+3])
+    }
+    a=Math.max(a,near*Math.max(0,Math.min(1,weight)))
+    a=a<13?0:Math.min(255,(a-12)*Math.max(.8,Math.min(3,strength)))
+    im.data[i]=a
+  }
+  ctx.putImageData(im,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height)
+  if(g.colors.size>=10)g.colors.clear()
+  g.colors.set(key,c);return c
 }
 export function countProfile(p:Profile|null){return p?{body:Object.keys(p.glyphs.body).length,heading:Object.keys(p.glyphs.heading).length,variants:Object.values(p.glyphs).flatMap(Object.values).reduce((n,v)=>n+v.length,0)}:{body:0,heading:0,variants:0}}
 export function newProfile():Profile{return {version:1,name:'My handwriting',glyphs:{body:{},heading:{}}}}

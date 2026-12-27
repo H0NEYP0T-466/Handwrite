@@ -34,7 +34,7 @@ The fallback uses the open-source Caveat font (SIL Open Font License, bundled vi
 - Branching node diagrams in a fenced `diagram` block: one `Node -> Node` edge or chain per line
 - Nonnegative horizontal bar charts in a fenced `chart` block: one `Label: 12` line per value
 - `[pagebreak]` on its own line to start a new page
-- Configurable A4 paper, margins, line spacing, ink, page numbers and captured alternate letterforms
+- Configurable A4 paper, margins, line spacing, ink color, ink intensity, pen thickness, page numbers and captured alternate letterforms
 - High-resolution A4 PDF and current-page PNG export
 
 A4 PDF rendering uses the same Canvas layout as preview and exports roughly 300 DPI images into physical 210 × 297 mm PDF pages. PDF text is rasterized, not searchable. Document and profile stay local, and exports work without networking after assets load.
