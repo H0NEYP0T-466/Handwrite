@@ -2,7 +2,7 @@ import {parseDocument,mathText,flowNodes,chartData,diagramGraph} from './documen
 import {colored,type LoadedProfile,type Style,type LoadedGlyph} from './profile'
 export const A4={width:794,height:1123}
 export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;inkStrength:number;penWeight:number;pageNumbers:boolean;variation:boolean}
-export const defaults:Settings={size:26,lineHeight:1.58,margin:65,paper:'plain',ink:'#22385c',headingInk:'#1c3876',inkStrength:1.8,penWeight:.25,pageNumbers:true,variation:true}
+export const defaults:Settings={size:26,lineHeight:1.94,margin:65,paper:'plain',ink:'#22385c',headingInk:'#1c3876',inkStrength:1.35,penWeight:.07,pageNumbers:true,variation:true}
 export interface Result{pages:HTMLCanvasElement[];fallback:string[];glyphCount:number;personalized:number;warnings:string[]}
 const range=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))
 const hash=(s:string)=>{let n=2166136261;for(let i=0;i<s.length;i++)n=Math.imul(n^s.charCodeAt(i),16777619);return n>>>0}
@@ -12,30 +12,41 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
  const pages:HTMLCanvasElement[]=[];let ctx:CanvasRenderingContext2D;let y=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
  function font(size:number,style:Style){return `${style==='heading'?700:400} ${size*1.13}px Caveat, cursive`}
  function variants(ch:string,style:Style):LoadedGlyph[]|undefined{return profile?.glyphs[style]?.[ch]?.length?profile.glyphs[style][ch]:profile?.glyphs.body[ch]}
- function metric(ch:string,size:number,style:Style):number{
-   if(ch===' ')return size*.34;if(ch==='\t')return size*1.36
-   const g=variants(ch,style)
-   if(g?.length)return g.reduce((sum,x)=>sum+x.advance,0)/g.length*size
-   ctx.font=font(size,style);return ctx.measureText(ch).width
+ function layoutString(s:string,size:number,style:Style){
+   const chars=Array.from(s);return chars.map((ch,i)=>{
+     const before=chars[i-1]||'',after=chars[i+1]||'',gs=variants(ch,style)
+     let glyph:LoadedGlyph|undefined,advance:number
+     if(ch===' '||ch==='\t')advance=(profile?.layout?.space??.34)*size*(ch==='\t'?4:1)
+     else if(gs?.length){
+       // Deterministic contextual alternate selection: measurement and rendering
+       // use the exact same captured form and its own advance.
+       const index=cfg.variation?hash(before+':'+ch+':'+after+':'+i)%gs.length:0
+       glyph=gs[index];advance=glyph.advance*size
+       if(profile?.layout&&after&&variants(after,style)?.length){
+         const adjust=profile.layout.pairs[ch+after]||0
+         advance=Math.max(glyph.width*.70*size,advance+adjust*size)
+       }
+     }else{ctx.font=font(size,style);advance=ctx.measureText(ch).width}
+     return {ch,glyph,advance}
+   })
  }
- function measure(s:string,size:number,style:Style):number{return Array.from(s).reduce((a,c)=>a+metric(c,size,style),0)}
+ function measure(s:string,size:number,style:Style):number{return layoutString(s,size,style).reduce((a,c)=>a+c.advance,0)}
  function textAt(s:string,x:number,baseline:number,size:number,style:Style,ink:string,max?:number){
    const measured=measure(s,size,style);if(max&&measured>max&&measured>0)size*=max/measured
-   for(const ch of Array.from(s)){
-     const advance=metric(ch,size,style)
+   for(const {ch,glyph:g,advance} of layoutString(s,size,style)){
      if(ch===' '||ch==='\t'){x+=advance;continue}
-     const gs=variants(ch,style);glyphCount++
-     if(gs?.length){
-       const index=cfg.variation?hash(ch+':'+serial)%gs.length:0
-       const g=gs[index], h=g.height*size, w=Math.min(g.width*size,advance*.99)
+     glyphCount++
+     if(g){
+       const h=g.height*size,w=g.width*size
        const actualHeading=style==='heading'&&!profile?.glyphs.heading[ch]?.length
        const image=colored(g,ink,cfg.inkStrength,cfg.penWeight)
-       ctx.drawImage(image,x+(advance-w)*.25-w/g.bitmap.width,baseline-g.baseline*size-h/g.bitmap.height,w*(g.bitmap.width+2)/g.bitmap.width,h*(g.bitmap.height+2)/g.bitmap.height)
-       if(actualHeading)ctx.drawImage(image,x+(advance-w)*.25+.35-w/g.bitmap.width,baseline-g.baseline*size-h/g.bitmap.height,w*(g.bitmap.width+2)/g.bitmap.width,h*(g.bitmap.height+2)/g.bitmap.height)
+       const left=x-w/g.bitmap.width,top=baseline-g.baseline*size-h/g.bitmap.height
+       const dw=w*(g.bitmap.width+2)/g.bitmap.width,dh=h*(g.bitmap.height+2)/g.bitmap.height
+       ctx.drawImage(image,left,top,dw,dh)
+       if(actualHeading)ctx.drawImage(image,left+.3,top,dw,dh)
        personalized++
      }else{
-       fallback.add(ch)
-       ctx.font=font(size,style);ctx.fillStyle=ink;ctx.textBaseline='alphabetic';ctx.fillText(ch,x,baseline)
+       fallback.add(ch);ctx.font=font(size,style);ctx.fillStyle=ink;ctx.textBaseline='alphabetic';ctx.fillText(ch,x,baseline)
      }
      serial++;x+=advance
    }
@@ -71,7 +82,7 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
  const ensure=(height:number)=>{if(y+height>B)page()}
  function line(s:string,size=cfg.size,style:Style='body',indent=0,ink=style==='heading'?cfg.headingInk:cfg.ink,preserve=false){
    const lh=size*cfg.lineHeight
-   for(const t of wrap(s,size,style,R-cfg.margin-indent,preserve)){ensure(size*.38);textAt(t,cfg.margin+indent,y,size,style,ink);y+=lh}
+   for(const t of wrap(s,size,style,R-cfg.margin-indent,preserve)){ensure(size*.95);textAt(t,cfg.margin+indent,y,size,style,ink);y+=lh}
  }
  function rect(x:number,top:number,w:number,h:number){ctx.strokeStyle=cfg.ink;ctx.lineWidth=1.2;ctx.strokeRect(x,top,w,h)}
  function table(rows:string[][]){

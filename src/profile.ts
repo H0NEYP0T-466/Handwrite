@@ -1,8 +1,9 @@
 export type Style = 'body' | 'heading'
 export type Glyph = {image:string; width:number; height:number; advance:number; baseline:number}
-export type Profile = {version:1; name:string; glyphs:Record<Style,Record<string,Glyph[]>>; description?:string}
+export type Layout = {space:number; pairs:Record<string,number>; lineHeight?:number}
+export type Profile = {version:1; name:string; glyphs:Record<Style,Record<string,Glyph[]>>; description?:string; layout?:Layout}
 export type LoadedGlyph = Glyph & {bitmap:HTMLImageElement; colors:Map<string,HTMLCanvasElement>}
-export type LoadedProfile = {name:string; glyphs:Record<Style,Record<string,LoadedGlyph[]>>}
+export type LoadedProfile = {name:string; glyphs:Record<Style,Record<string,LoadedGlyph[]>>; layout?:Layout}
 const validNum=(n:unknown,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max
 export function validateProfile(raw:unknown):Profile {
   if(!raw||typeof raw!=='object')throw Error('Invalid profile file.')
@@ -22,7 +23,17 @@ export function validateProfile(raw:unknown):Profile {
       })
     }
   }
-  return {version:1,name:p.name.trim(),glyphs,description:typeof p.description==='string'?p.description.slice(0,2000):undefined}
+  let layout:Layout|undefined
+  if(p.layout!==undefined){
+    if(!p.layout||typeof p.layout!=='object'||!validNum(p.layout.space,.15,1.4)||typeof p.layout.pairs!=='object'||!p.layout.pairs||Array.isArray(p.layout.pairs)||Object.keys(p.layout.pairs).length>10000)throw Error('Invalid profile layout.')
+    const pairs:Record<string,number>={}
+    for(const [pair,adjust] of Object.entries(p.layout.pairs)){
+      if(Array.from(pair).length!==2||!validNum(adjust,-.30,.30))throw Error('Invalid spacing adjustment.')
+      pairs[pair]=adjust
+    }
+    layout={space:p.layout.space,pairs,lineHeight:validNum(p.layout.lineHeight,1.2,2.3)?p.layout.lineHeight:undefined}
+  }
+  return {version:1,name:p.name.trim(),glyphs,description:typeof p.description==='string'?p.description.slice(0,2000):undefined,layout}
 }
 export async function loadProfile(p:Profile|null):Promise<LoadedProfile|null>{
   if(!p)return null
@@ -34,7 +45,7 @@ export async function loadProfile(p:Profile|null):Promise<LoadedProfile|null>{
       return {...g,bitmap,colors:new Map<string,HTMLCanvasElement>()}
     }))
   })))
-  return {name:p.name,glyphs}
+  return {name:p.name,glyphs,layout:p.layout}
 }
 export function colored(g:LoadedGlyph,color:string,strength=1.8,weight=.25):HTMLCanvasElement{
   const key=color+'|'+strength+'|'+weight,existing=g.colors.get(key);if(existing)return existing
