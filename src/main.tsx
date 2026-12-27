@@ -1,0 +1,103 @@
+import React,{useEffect,useMemo,useRef,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import '@fontsource/caveat/400.css'
+import '@fontsource/caveat/700.css'
+import {validateProfile,loadProfile,countProfile,newProfile,cropGlyph,type Profile,type Style,type LoadedProfile} from './profile'
+import {renderDocument,defaults,A4,type Settings,type Result} from './render'
+import './styles.css'
+
+const example = `# Database Systems
+## 1. Normalization
+Normalization organizes information into related tables. It reduces repetition and improves data consistency.
+
+- A primary key identifies a row.
+- A foreign key connects related tables.
+
+## 2. Example
+| Student | Course | Score |
+| --- | --- | --- |
+| Alex | CS | 85 |
+| Sam | Math | 92 |
+
+\`\`\`sql
+SELECT name, score
+FROM Students
+WHERE score >= 80;
+\`\`\`
+
+## 3. A simple calculation
+$$ x^2 + y^2 = r^2 $$
+$$
+\\frac{sum}{count}
+$$
+
+[pagebreak]
+# Process diagram
+\`\`\`flow
+Collect data -> Validate records -> Store results
+\`\`\`
+## Score comparison
+\`\`\`chart
+Alex: 85
+Sam: 92
+\`\`\`
+`
+const templates:Record<string,string>={
+  Heading:'# Heading', List:'- First point\n- Second point', Table:'| Column A | Column B |\n| --- | --- |\n| Value | Value |', Code:'```python\nprint("Hello")\n```', Equation:'$$ x^2 + y^2 = r^2 $$', Fraction:'$$\n\\frac{a+b}{c}\n$$', Flow:'```flow\nStart -> Process -> Finish\n```', Diagram:'```diagram\nRoot -> Left\nRoot -> Right\nLeft -> Leaf\n```', Chart:'```chart\nCategory A: 15\nCategory B: 25\n```', Page:'[pagebreak]'
+}
+const KEY='handwrite.document.v1',PKEY='handwrite.profile.v1'
+function readLocal<T>(key:string,fallback:T):T{try{const val=localStorage.getItem(key);return val?JSON.parse(val):fallback}catch{return fallback}}
+function download(name:string,data:Blob){const url=URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+function safeName(s:string){return s.trim().replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,70)||'handwritten-document'}
+function Calibration({profile,onSave,onClose}:{profile:Profile|null;onSave:(p:Profile)=>void;onClose:()=>void}){
+ const [image,setImage]=useState<HTMLImageElement|null>(null),[url,setUrl]=useState(''),[char,setChar]=useState('a'),[style,setStyle]=useState<Style>('body'),[threshold,setThreshold]=useState(180),[baseline,setBaseline]=useState(.96),[selection,setSelection]=useState<{x:number;y:number;w:number;h:number}|null>(null),[message,setMessage]=useState('')
+ const imgRef=useRef<HTMLImageElement>(null),start=useRef<{x:number;y:number}|null>(null)
+ useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url])
+ const point=(e:React.PointerEvent)=>{const box=imgRef.current!.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-box.left)/box.width)),y:Math.max(0,Math.min(1,(e.clientY-box.top)/box.height))}}
+ const file=async(f?:File)=>{if(!f)return;try{const u=URL.createObjectURL(f),i=new Image();i.src=u;await i.decode();setImage(i);setUrl(u);setSelection(null);setMessage('Drag a box around just one character.')}catch{setMessage('Could not open this image.')}}
+ function save(){try{
+   if(!image||!selection||selection.w<.003||selection.h<.003||Array.from(char).length!==1)throw Error('Choose one character and draw a crop.')
+   const glyph=cropGlyph(image,{x:selection.x*image.naturalWidth,y:selection.y*image.naturalHeight,w:selection.w*image.naturalWidth,h:selection.h*image.naturalHeight},char,threshold,baseline)
+   const p:Profile=structuredClone(profile||newProfile());const variants=p.glyphs[style][char]||[];p.glyphs[style][char]=[...variants.slice(-15),glyph];onSave(p);setMessage('Added '+JSON.stringify(char)+' to '+style+'. Select the next glyph.')
+ }catch(e){setMessage((e as Error).message)}}
+ return <div className="modal-backdrop" onClick={onClose}><section className="modal" role="dialog" aria-modal="true" aria-label="Add handwriting sample" onClick={e=>e.stopPropagation()}><div className="modal-header"><div><h2>Calibrate a character</h2><p>Import a photo and crop one character. Your image stays in this browser.</p></div><button onClick={onClose} aria-label="Close">×</button></div>
+ <input type="file" accept="image/*" onChange={e=>void file(e.target.files?.[0])}/>
+ {image&&<div className="crop-stage" onPointerDown={e=>{start.current=point(e);setSelection({x:start.current.x,y:start.current.y,w:0,h:0});e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(!start.current)return;const p=point(e),a=start.current;setSelection({x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),w:Math.abs(a.x-p.x),h:Math.abs(a.y-p.y)})}} onPointerUp={()=>{start.current=null}}><img ref={imgRef} src={url} alt="Sample for character selection" draggable={false}/>{selection&&<div className="selection" style={{left:selection.x*100+'%',top:selection.y*100+'%',width:selection.w*100+'%',height:selection.h*100+'%'}}/>}</div>}
+ <div className="cal-controls"><label>Character<input maxLength={2} value={char} onChange={e=>{setChar(e.target.value);setBaseline(/[gjpqy]/.test(e.target.value)?.66:.96)}}/></label><label>Style<select value={style} onChange={e=>setStyle(e.target.value as Style)}><option value="body">Body</option><option value="heading">Heading</option></select></label><label>Ink cutoff<input type="range" min="70" max="235" value={threshold} onChange={e=>setThreshold(+e.target.value)}/></label><label>Baseline<input type="range" min=".15" max="1.2" step=".01" value={baseline} onChange={e=>setBaseline(+e.target.value)}/></label></div>
+ <p className="status" role="status">{message}</p><button className="primary" onClick={save}>Add to profile</button></section></div>
+}
+function App(){
+ const saved=useMemo(()=>readLocal<{text:string;title:string;settings:Settings}>(KEY,{text:example,title:'My document',settings:defaults}),[])
+ const [text,setText]=useState(saved.text),[title,setTitle]=useState(saved.title),[settings,setSettings]=useState<Settings>({...defaults,...saved.settings}),[profile,setProfile]=useState<Profile|null>(()=>{try{const p=readLocal<unknown>(PKEY,null);return p?validateProfile(p):null}catch{return null}}),[loaded,setLoaded]=useState<LoadedProfile|null>(null),[result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState<'document'|'profile'|'settings'>('document'),[calibrate,setCalibrate]=useState(false),[zoom,setZoom]=useState(85),[page,setPage]=useState(1),[fontReady,setFontReady]=useState(false)
+ const editor=useRef<HTMLTextAreaElement>(null),preview=useRef<HTMLDivElement>(null),importRef=useRef<HTMLInputElement>(null)
+ useEffect(()=>{let live=true;void import('jspdf');Promise.all([document.fonts.load('400 30px Caveat'),document.fonts.load('700 30px Caveat')]).then(()=>{if(live)setFontReady(true)}).catch(()=>{if(live)setFontReady(true)});return()=>{live=false}},[])
+ useEffect(()=>{let live=true;loadProfile(profile).then(p=>{if(live)setLoaded(p)}).catch(e=>{if(live){setError(String(e));setLoaded(null)}});return()=>{live=false}},[profile])
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify({text,title,settings}))}catch{setNotice('Local storage is full; export your document before closing.')}},[text,title,settings])
+ useEffect(()=>{if(!fontReady)return;setBusy(true);const timer=setTimeout(()=>{
+   try{setResult(renderDocument(text,loaded,settings,1.4));setError('')}catch(e){setError((e as Error).message);setResult(null)}finally{setBusy(false)}
+ },160);return()=>clearTimeout(timer)},[text,loaded,settings,fontReady])
+ useEffect(()=>{if(!result||!preview.current)return;const node=preview.current;node.replaceChildren();result.pages.forEach((c,i)=>{const wrap=document.createElement('div');wrap.className='paper';wrap.id='page-'+(i+1);c.setAttribute('role','img');c.setAttribute('aria-label','A4 page '+(i+1));wrap.append(c);node.append(wrap)});setPage(p=>Math.min(p,result.pages.length))},[result,zoom])
+ const stats=countProfile(profile)
+ const updateProfile=(p:Profile|null)=>{setProfile(p);try{if(p)localStorage.setItem(PKEY,JSON.stringify(p));else localStorage.removeItem(PKEY)}catch{setNotice('Profile loaded for this session only. Download a backup before closing.')}}
+ const importProfile=async(f?:File)=>{if(!f)return;try{if(f.size>15e6)throw Error('Profile exceeds 15 MB.');const p=validateProfile(JSON.parse(await f.text()));await loadProfile(p);updateProfile(p);setNotice('Personal handwriting profile loaded.');setTab('profile')}catch(e){setNotice((e as Error).message)}finally{if(importRef.current)importRef.current.value=''}}
+ function insert(s:string){const a=editor.current?.selectionStart??text.length,b=editor.current?.selectionEnd??text.length;setText(text.slice(0,a)+(a&&text[a-1]!=='\n'?'\n':'')+s+'\n'+text.slice(b));setTab('document')}
+ function cfg<K extends keyof Settings>(key:K,value:Settings[K]){setSettings(s=>({...s,[key]:value}))}
+ const exportPdf=async()=>{try{setBusy(true);await new Promise(r=>setTimeout(r,30));const full=renderDocument(text,loaded,settings,3.12);const {jsPDF}=await import('jspdf');const pdf=new jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true});pdf.setProperties({title,creator:'Handwrite',subject:'Digitally rendered handwriting document'});full.pages.forEach((c,i)=>{if(i)pdf.addPage('a4','portrait');pdf.addImage(c.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST')});pdf.save(safeName(title)+'.pdf');setNotice('PDF exported: '+full.pages.length+' A4 page(s).')}catch(e){setNotice((e as Error).message)}finally{setBusy(false)}}
+ function exportImage(){try{const c=renderDocument(text,loaded,settings,3.12).pages[page-1];if(!c)throw Error('No page selected.');c.toBlob(blob=>{if(blob)download(safeName(title)+'-page-'+page+'.png',blob)},'image/png')}catch(e){setNotice((e as Error).message)}}
+ const jump=(p:number)=>{setPage(p);document.getElementById('page-'+p)?.scrollIntoView({behavior:'smooth',block:'start'})}
+ const coverage=result?.glyphCount?Math.round(result.personalized/result.glyphCount*100):0
+ return <div className="app"><header className="topbar"><div className="brand"><div className="brand-icon">H<span>✎</span></div><div><strong>Handwrite</strong><small>Personal handwriting studio</small></div></div><div className="privacy"><span className="dot"/> Local only · No uploads</div><div className="top-actions"><button className="secondary" onClick={exportImage} disabled={!result||busy}>PNG</button><button className="primary" onClick={()=>void exportPdf()} disabled={!result||busy}>{busy?'Working…':'Download PDF'}</button></div></header>
+ <div className="workspace"><aside className="sidebar"><div className="doc-name"><label htmlFor="doc-title">DOCUMENT</label><input id="doc-title" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Untitled document"/></div><nav aria-label="Workspace panels">{(['document','profile','settings'] as const).map(t=><button key={t} className={tab===t?'active':''} onClick={()=>setTab(t)}>{t==='document'?'Edit':t==='profile'?'Handwriting':'Page setup'}</button>)}</nav>
+ {tab==='document'&&<section className="panel editor-panel"><div className="section-title"><h2>Write your content</h2><button className="plain" onClick={()=>{setText(example);setNotice('Example loaded.')}}>Example</button></div><div className="tools" aria-label="Insert content">{Object.entries(templates).map(([name,s])=><button key={name} onClick={()=>insert(s)}>{name}</button>)}</div><label className="sr-only" htmlFor="editor">Document source</label><textarea id="editor" ref={editor} value={text} maxLength={30000} spellCheck={false} onChange={e=>setText(e.target.value)} placeholder="Enter your document here…"/><div className="editor-foot"><span>{text.trim()?text.trim().split(/\s+/u).length:0} words</span><span>Markdown-style blocks</span></div><details className="help"><summary>Formatting guide</summary><p><code># Heading</code> or <code>## Subheading</code>, <code>- List item</code>; insert SQL/code, a table, math or a flow, branching diagram or chart using the buttons. Put <code>[pagebreak]</code> on its own line. The math renderer supports basic symbols, superscripts, subscripts and standalone fractions.</p></details></section>}
+ {tab==='profile'&&<section className="panel"><h2>Your handwriting</h2><p className="muted">Load a personal character profile. The app renders your own extracted ink shapes, with a clearly identified fallback for missing characters.</p><div className="profile-card"><span className="badge">{profile?'PERSONAL PROFILE':'DEMO PROFILE'}</span><h3>{profile?.name||'Default handwriting'}</h3><p>{profile?profile.description||'Imported locally.':'Import the private profile to render your handwriting.'}</p><div className="profile-stats"><div><strong>{stats.body}</strong><small>Body forms</small></div><div><strong>{stats.heading}</strong><small>Heading forms</small></div><div><strong>{stats.variants}</strong><small>Glyph samples</small></div></div></div><input type="file" ref={importRef} accept=".json,application/json" hidden onChange={e=>void importProfile(e.target.files?.[0])}/><button className="primary full" onClick={()=>importRef.current?.click()}>Import profile (.json)</button><button className="secondary full" onClick={()=>setCalibrate(true)}>Add a character from photo</button>{profile&&<><button className="secondary full" onClick={()=>download('my-handwriting.profile.json',new Blob([JSON.stringify(profile)],{type:'application/json'}))}>Download profile backup</button><button className="danger full" onClick={()=>{if(confirm('Remove the locally saved handwriting profile?'))updateProfile(null)}}>Remove local profile</button></>}<p className="muted small">Profile files contain individual character images, not whole pages. Keep them private. Use the app only for your own handwriting or with consent.</p></section>}
+ {tab==='settings'&&<section className="panel"><h2>Page setup</h2><div className="setting"><span>Paper size</span><strong>A4 · 210 × 297 mm</strong></div><label>Paper<select value={settings.paper} onChange={e=>cfg('paper',e.target.value as Settings['paper'])}><option value="plain">Plain</option><option value="ruled">Ruled</option><option value="grid">Grid</option></select></label><label>Handwriting size <b>{settings.size}</b><input type="range" min="14" max="44" value={settings.size} onChange={e=>cfg('size',+e.target.value)}/></label><label>Line spacing <b>{settings.lineHeight.toFixed(2)}</b><input type="range" min="1.2" max="2.3" step=".05" value={settings.lineHeight} onChange={e=>cfg('lineHeight',+e.target.value)}/></label><label>Margins <b>{settings.margin}</b><input type="range" min="32" max="125" value={settings.margin} onChange={e=>cfg('margin',+e.target.value)}/></label><label>Body ink<input type="color" value={settings.ink} onChange={e=>cfg('ink',e.target.value)}/></label><label>Heading ink<input type="color" value={settings.headingInk} onChange={e=>cfg('headingInk',e.target.value)}/></label><label className="check"><input type="checkbox" checked={settings.pageNumbers} onChange={e=>cfg('pageNumbers',e.target.checked)}/> Page numbers</label><label className="check"><input type="checkbox" checked={settings.variation} onChange={e=>cfg('variation',e.target.checked)}/> Use alternate captured forms</label><button className="secondary full" onClick={()=>setSettings(defaults)}>Reset settings</button></section>}
+ <footer>Handwrite <span>v0.1</span></footer></aside>
+ <main className="main"><div className="preview-header"><div><div className="eyebrow">LIVE PREVIEW</div><h1>{title||'Untitled document'}</h1><p>{result?.pages.length||0} page{result?.pages.length!==1?'s':''} · A4 portrait{profile?' · Personal profile':' · Demo style'}</p></div><div className="preview-actions"><button onClick={()=>jump(Math.max(1,page-1))} disabled={page<=1}>‹</button><span>{page}/{result?.pages.length||1}</span><button onClick={()=>jump(Math.min(result?.pages.length||1,page+1))} disabled={page>=(result?.pages.length||1)}>›</button><label className="zoom">Zoom<select value={zoom} onChange={e=>setZoom(+e.target.value)}><option value="55">55%</option><option value="70">70%</option><option value="85">85%</option><option value="100">100%</option></select></label></div></div>
+ {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Dismiss notification">×</button></div>}
+ {error&&<div className="error" role="alert">{error}</div>}
+ {profile&&result&&<div className="coverage"><span><strong>{coverage}%</strong> personalized characters</span>{result.fallback.length>0&&<span>Fallback: {result.fallback.slice(0,25).join(' ')}{result.fallback.length>25?' …':''}</span>}</div>}
+ {result?.warnings.map((w,i)=><div className="notice" key={i}>{w}</div>)}
+ <div className="paper-stack" ref={preview} style={{'--page-width':Math.round(A4.width*zoom/100)+'px'} as React.CSSProperties}/></main></div>
+ {calibrate&&<Calibration profile={profile} onSave={updateProfile} onClose={()=>setCalibrate(false)}/>}</div>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

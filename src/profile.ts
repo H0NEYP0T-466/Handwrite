@@ -1,0 +1,65 @@
+export type Style = 'body' | 'heading'
+export type Glyph = {image:string; width:number; height:number; advance:number; baseline:number}
+export type Profile = {version:1; name:string; glyphs:Record<Style,Record<string,Glyph[]>>; description?:string}
+export type LoadedGlyph = Glyph & {bitmap:HTMLImageElement; colors:Map<string,HTMLCanvasElement>}
+export type LoadedProfile = {name:string; glyphs:Record<Style,Record<string,LoadedGlyph[]>>}
+const validNum=(n:unknown,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max
+export function validateProfile(raw:unknown):Profile {
+  if(!raw||typeof raw!=='object')throw Error('Invalid profile file.')
+  const p=raw as Profile
+  if(p.version!==1||typeof p.name!=='string'||!p.name.trim()||p.name.length>100||!p.glyphs)throw Error('Unsupported profile format.')
+  const glyphs:Profile['glyphs']={body:{},heading:{}}
+  let count=0
+  for(const style of ['body','heading'] as const) {
+    const entries=p.glyphs[style]
+    if(!entries||typeof entries!=='object'||Array.isArray(entries))throw Error('Missing handwriting style.')
+    for(const [key,variants] of Object.entries(entries)){
+      if(Array.from(key).length!==1||!Array.isArray(variants)||variants.length>32)throw Error('Invalid glyph entry.')
+      glyphs[style][key]=variants.map(v=>{
+        if(!v||typeof v.image!=='string'||v.image.length>80000||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v.image)||!validNum(v.width,.02,4)||!validNum(v.height,.02,4)||!validNum(v.advance,.02,4.5)||!validNum(v.baseline,-2,4))throw Error('Invalid glyph data.')
+        if(++count>4000)throw Error('Profile is too large.')
+        return {image:v.image,width:v.width,height:v.height,advance:v.advance,baseline:v.baseline}
+      })
+    }
+  }
+  return {version:1,name:p.name.trim(),glyphs,description:typeof p.description==='string'?p.description.slice(0,2000):undefined}
+}
+export async function loadProfile(p:Profile|null):Promise<LoadedProfile|null>{
+  if(!p)return null
+  const glyphs:LoadedProfile['glyphs']={body:{},heading:{}}
+  await Promise.all((['body','heading'] as const).flatMap(style=>Object.entries(p.glyphs[style]).map(async([ch,variants])=>{
+    glyphs[style][ch]=await Promise.all(variants.map(async g=>{
+      const bitmap=new Image();bitmap.src=g.image;await bitmap.decode();
+      if(bitmap.width>256||bitmap.height>256)throw Error('Glyph image too large.')
+      return {...g,bitmap,colors:new Map<string,HTMLCanvasElement>()}
+    }))
+  })))
+  return {name:p.name,glyphs}
+}
+export function colored(g:LoadedGlyph,color:string):HTMLCanvasElement{
+  const existing=g.colors.get(color);if(existing)return existing
+  const c=document.createElement('canvas');c.width=g.bitmap.width;c.height=g.bitmap.height
+  const ctx=c.getContext('2d')!;ctx.drawImage(g.bitmap,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height)
+  if(g.colors.size>=8)g.colors.clear()
+  g.colors.set(color,c);return c
+}
+export function countProfile(p:Profile|null){return p?{body:Object.keys(p.glyphs.body).length,heading:Object.keys(p.glyphs.heading).length,variants:Object.values(p.glyphs).flatMap(Object.values).reduce((n,v)=>n+v.length,0)}:{body:0,heading:0,variants:0}}
+export function newProfile():Profile{return {version:1,name:'My handwriting',glyphs:{body:{},heading:{}}}}
+export function cropGlyph(source:HTMLImageElement,rect:{x:number;y:number;w:number;h:number},char:string,threshold:number,baseline:number):Glyph {
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(rect.w));c.height=Math.max(1,Math.round(rect.h))
+  if(c.width>3000||c.height>3000)throw Error('Select a single character, not an entire page.')
+  const ctx=c.getContext('2d')!;ctx.drawImage(source,rect.x,rect.y,rect.w,rect.h,0,0,c.width,c.height)
+  const pixels=ctx.getImageData(0,0,c.width,c.height), a=pixels.data
+  let l=c.width,r=-1,t=c.height,b=-1
+  for(let i=0;i<a.length;i+=4){
+    const v=(a[i]+a[i+1]+a[i+2])/3;const alpha=Math.max(0,Math.min(255,(threshold-v)*4))*a[i+3]/255
+    a[i]=a[i+1]=a[i+2]=0;a[i+3]=alpha
+    if(alpha>35){const x=i/4%c.width,y=Math.floor(i/4/c.width);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}
+  }
+  if(r<l)throw Error('No ink detected; try a higher ink threshold.')
+  ctx.putImageData(pixels,0,0)
+  const w=r-l+1,h=b-t+1,target=document.createElement('canvas');const factor=Math.min(1,128/Math.max(w,h));target.width=Math.ceil(w*factor);target.height=Math.ceil(h*factor);target.getContext('2d')!.drawImage(c,l,t,w,h,0,0,target.width,target.height)
+  const norm=/[A-Z0-9bdfhklt]/.test(char)?1.02:/[gjpqy]/.test(char)?1.13:/[.,:;]/.test(char)?.25:.72
+  const height=norm,width=Math.max(.08,Math.min(3,w/h*norm))
+  return {image:target.toDataURL('image/png'),height,width,advance:width+.08,baseline:height*baseline}
+}
