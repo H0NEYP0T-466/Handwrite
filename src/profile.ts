@@ -1,9 +1,11 @@
+import {markerLabels} from './assignment-labels.ts'
 export type Style = 'body' | 'heading'
 export type Glyph = {image:string; width:number; height:number; advance:number; baseline:number}
 export type Layout = {space:number; pairs:Record<string,number>; lineHeight?:number}
 export type Profile = {version:1; name:string; glyphs:Record<Style,Record<string,Glyph[]>>; description?:string; layout?:Layout}
 export type LoadedGlyph = Glyph & {bitmap:HTMLImageElement; colors:Map<string,HTMLCanvasElement>}
-export type LoadedProfile = {name:string; glyphs:Record<Style,Record<string,LoadedGlyph[]>>; layout?:Layout}
+export type LoadedLabel={bitmap:HTMLImageElement;width:number;height:number;baseline:number}
+export type LoadedProfile = {name:string; glyphs:Record<Style,Record<string,LoadedGlyph[]>>; layout?:Layout; labels?:Record<string,LoadedLabel>}
 const validNum=(n:unknown,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)&&n>=min&&n<=max
 export function validateProfile(raw:unknown):Profile {
   if(!raw||typeof raw!=='object')throw Error('Invalid profile file.')
@@ -45,7 +47,11 @@ export async function loadProfile(p:Profile|null):Promise<LoadedProfile|null>{
       return {...g,bitmap,colors:new Map<string,HTMLCanvasElement>()}
     }))
   })))
-  return {name:p.name,glyphs,layout:p.layout}
+  const labels:Record<string,LoadedLabel>={}
+  if(p.name==="Owner's handwriting"){
+    await Promise.all(Object.entries(markerLabels).map(async([name,label])=>{const bitmap=new Image();bitmap.src=label.image;await bitmap.decode();labels[name]={bitmap,width:label.width,height:label.height,baseline:label.baseline}}))
+  }
+  return {name:p.name,glyphs,layout:p.layout,labels}
 }
 export function colored(g:LoadedGlyph,color:string,strength=1.8,weight=.25):HTMLCanvasElement{
   const key=color+'|'+strength+'|'+weight,existing=g.colors.get(key);if(existing)return existing

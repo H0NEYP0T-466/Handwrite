@@ -1,4 +1,4 @@
-export type Block={kind:'paragraph'|'heading'|'code'|'math'|'table'|'flow'|'diagram'|'chart'|'break';text:string;level?:number;rows?:string[][]}
+export type Block={kind:'paragraph'|'heading'|'code'|'math'|'table'|'flow'|'diagram'|'chart'|'assignment'|'break';text:string;level?:number;rows?:string[][]}
 const splitRow=(line:string)=>line.trim().replace(/^\|/,'').replace(/\|$/,'').split('|').map(s=>s.trim())
 const isDivider=(line:string)=>/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line)
 export function parseDocument(text:string):Block[]{
@@ -7,7 +7,7 @@ export function parseDocument(text:string):Block[]{
     const line=lines[i]
     if(/^\s*\[pagebreak\]\s*$/i.test(line)){out.push({kind:'break',text:''});continue}
     const fence=line.match(/^\s*```([\w-]*)\s*$/)
-    if(fence){const buf:string[]=[];while(i+1<lines.length&&!/^\s*```\s*$/.test(lines[i+1]))buf.push(lines[++i]);if(i+1<lines.length)i++;const tag=fence[1].toLowerCase();out.push({kind:tag==='flow'?'flow':tag==='diagram'||tag==='tree'?'diagram':tag==='chart'?'chart':'code',text:buf.join('\n')});continue}
+    if(fence){const buf:string[]=[];while(i+1<lines.length&&!/^\s*```\s*$/.test(lines[i+1]))buf.push(lines[++i]);if(i+1<lines.length)i++;const tag=fence[1].toLowerCase();out.push({kind:tag==='flow'?'flow':tag==='diagram'||tag==='tree'?'diagram':tag==='chart'?'chart':tag==='assignment'?'assignment':'code',text:buf.join('\n')});continue}
     if(line.trim()==='$$'){const buf:string[]=[];while(i+1<lines.length&&lines[i+1].trim()!=='$$')buf.push(lines[++i]);if(i+1<lines.length)i++;out.push({kind:'math',text:buf.join('\n')});continue}
     const oneline=line.trim().match(/^\$\$(.*?)\$\$$/)
     if(oneline){out.push({kind:'math',text:oneline[1]});continue}
@@ -36,4 +36,15 @@ export function diagramGraph(text:string){
  const rows=Array.from({length:depth},()=>[] as string[])
  nodes.forEach((n,i)=>rows[cyclic?i%depth:levels.get(n)||0].push(n))
  return {nodes,edges,rows:rows.filter(r=>r.length),cyclic}
+}
+
+export const assignmentFields=['Submitted to:','Submitted by:','Roll-Number:','Section:','Subject:','Context:'] as const
+export type AssignmentField=typeof assignmentFields[number]
+export function assignmentRows(text:string):{label:string;value:string}[]{
+ const aliases:Record<string,string>={'submitted to':'Submitted to:','submitted by':'Submitted by:','by':'Submitted by:','roll number':'Roll-Number:','roll-number':'Roll-Number:','section':'Section:','subject':'Subject:','context':'Context:'}
+ return text.split('\n').filter(s=>s.trim()).map(s=>{const i=s.indexOf(':');if(i<0)return{label:s.trim()+':',value:''};const k=s.slice(0,i).trim();return {label:aliases[k.toLowerCase()]||k+':',value:s.slice(i+1).trim()}})
+}
+export function assignmentBlock(values:Record<string,string>):string{
+ const rows=assignmentFields.map(f=>f+' '+(values[f]||'').replace(/\r?\n/g,' ').trim())
+ return '```assignment\n'+rows.join('\n')+'\n```'
 }

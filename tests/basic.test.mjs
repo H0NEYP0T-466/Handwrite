@@ -25,3 +25,14 @@ test('chart numeric data and profile validation',()=>{
  assert.throws(()=>validateProfile({version:2}),/Unsupported/)
  assert.throws(()=>validateProfile({version:1,name:'test',glyphs:{body:{a:[{image:'https://evil.test'}]},heading:{}}}),/Invalid glyph/)
 })
+
+test('assignment header is parsed with editable private fields',async()=>{
+ const {assignmentBlock,assignmentRows}=await import('../src/document.ts')
+ const raw=assignmentBlock({'Submitted to:':'Teacher','Roll-Number:':'001','Subject:':'Database Systems','Context:':'Assignment # 1'})
+ const block=parseDocument(raw)[0]
+ assert.equal(block.kind,'assignment')
+ assert.equal(assignmentRows(block.text).length,6)
+ assert.deepEqual(assignmentRows(block.text)[0],{label:'Submitted to:',value:'Teacher'})
+ assert.equal(assignmentRows(block.text)[2].value,'001')
+ assert.equal(assignmentRows('Roll Number: A-12')[0].label,'Roll-Number:')
+})

@@ -26,6 +26,7 @@ The fallback uses the open-source Caveat font (SIL Open Font License, bundled vi
 
 ## Supported content
 
+- Editable assignment header: Submitted to, Submitted by, Roll-Number, Section, Subject and Context. The owner preset uses extracted generic marker labels and handwritten values; no personal names or IDs are bundled.
 - Plain text, headings (#, ##, ###), and numbered/bulleted lists
 - Fenced code, preserving indentation
 - Markdown-style tables

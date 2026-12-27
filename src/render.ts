@@ -1,4 +1,4 @@
-import {parseDocument,mathText,flowNodes,chartData,diagramGraph} from './document'
+import {parseDocument,mathText,flowNodes,chartData,diagramGraph,assignmentRows} from './document'
 import {colored,type LoadedProfile,type Style,type LoadedGlyph} from './profile'
 export const A4={width:794,height:1123}
 export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;inkStrength:number;penWeight:number;pageNumbers:boolean;variation:boolean}
@@ -84,6 +84,30 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    const lh=size*cfg.lineHeight
    for(const t of wrap(s,size,style,R-cfg.margin-indent,preserve)){ensure(size*.95);textAt(t,cfg.margin+indent,y,size,style,ink);y+=lh}
  }
+ function assignment(t:string){
+   const markerSize=cfg.size*1.65, valueSize=cfg.size*.98, rowHeight=markerSize*1.36
+   const rows=assignmentRows(t)
+   // Keep the original style: the black marker labels start at the margin,
+   // the normal pen-written value follows the label, and a rule ends the block.
+   for(const {label,value} of rows){
+     const marker=profile?.labels?.[label];const fallbackSize=cfg.size*1.16
+     const labelW=marker?marker.width*markerSize:measure(label,fallbackSize,'heading')
+     const maxLabelW=(R-cfg.margin)*.50, labelScale=Math.min(1,maxLabelW/labelW),lw=labelW*labelScale
+     const xx=cfg.margin+lw+Math.max(8,cfg.size*.33),available=R-xx
+     const parts=wrap(value,valueSize,'body',available)
+     const extra=Math.max(0,parts.length-1)*valueSize*cfg.lineHeight
+     ensure(rowHeight+extra)
+     if(marker){const z=markerSize*labelScale;ctx.drawImage(marker.bitmap,cfg.margin,y-marker.baseline*z,marker.width*z,marker.height*z);const chars=Array.from(label.replace(/\s/g,''));glyphCount+=chars.length;personalized+=chars.length}
+     else{
+       textAt(label,cfg.margin,y,fallbackSize,'heading','#111111',maxLabelW)
+       textAt(label,cfg.margin+.5,y,fallbackSize,'heading','#111111',maxLabelW)
+     }
+     parts.forEach((v,i)=>textAt(v,xx,y+i*valueSize*cfg.lineHeight,valueSize,'body',cfg.ink,available))
+     y+=rowHeight+extra
+   }
+   ensure(cfg.size*1.3);ctx.strokeStyle='#171717';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(cfg.margin,y-cfg.size*.38);ctx.lineTo(R,y-cfg.size*.38);ctx.stroke()
+   y+=cfg.size*.8
+ }
  function rect(x:number,top:number,w:number,h:number){ctx.strokeStyle=cfg.ink;ctx.lineWidth=1.2;ctx.strokeRect(x,top,w,h)}
  function table(rows:string[][]){
    if(!rows.length)return
@@ -152,6 +176,7 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    if(block.kind==='heading'){const sz=cfg.size*(block.level===1?1.4:block.level===2?1.18:1.05);ensure(sz*2.1);y+=cfg.size*.18;line(replaceInline(block.text),sz,'heading');y+=cfg.size*.15}
    else if(block.kind==='paragraph'){if(!block.text.trim())y+=cfg.size*.55;else line(replaceInline(block.text))}
    else if(block.kind==='code'){y+=cfg.size*.22;block.text.split('\n').forEach(s=>line(s,cfg.size*.86,'body',16,cfg.ink,true));y+=cfg.size*.28}
+   else if(block.kind==='assignment')assignment(block.text)
    else if(block.kind==='math')formula(block.text)
    else if(block.kind==='table')table(block.rows||[])
    else if(block.kind==='flow')flow(block.text)
