@@ -41,7 +41,7 @@ No backend, API key, account or paid service is needed.
 | Assignment header | Insert six editable fields with black marker labels, handwritten values and a divider. |
 | Structured content | Render text, bold black marker headings, lists, tables, fenced code, basic equations, fractions, flowcharts, branching diagrams and horizontal bar charts. |
 | Page setup | Choose plain, ruled or grid paper; adjust size, margins, spacing, ink colors, intensity and pen thickness. |
-| Page preview and export | Preview A4 portrait pages, navigate between them and export PDF or PNG. |
+| Page preview and export | Preview A4 portrait pages, jump to any page and export PDF or PNG. Document text and page count have no fixed application cap. |
 | Local editing | Retain the document and custom handwriting profile in browser storage. |
 
 ### Assignment header
@@ -234,7 +234,7 @@ Use handwriting samples you own or have permission to use. Handwrite is intended
 
 ## Scope and limitations
 
-Handwrite v0.1 is a **character-based renderer**, not a neural handwriting synthesis model. It preserves captured ink shapes and measured spacing but does not recreate exact cursive joins, continuous pen motion or the writer's pressure dynamics. Unseen characters fall back to a font and are identified in the UI. Full LaTeX, arbitrary matrices, freehand sketches, unrestricted diagram layouts, rich-document imports and automated browser-side profile training are not implemented.
+Handwrite v0.1 is a **character-based renderer**, not a neural handwriting synthesis model. It preserves captured ink shapes and measured spacing but does not recreate exact cursive joins, continuous pen motion or the writer's pressure dynamics. Unseen characters fall back to a font and are identified in the UI. Flowchart and branching-diagram borders and arrows, and chart outlines, have gently irregular, repeatable pen strokes. Full LaTeX, arbitrary matrices, freehand sketches, unrestricted diagram layouts, rich-document imports and automated browser-side profile training are not implemented. Very large documents remain subject to available browser memory, export processing time and local storage capacity.
 
 | Symptom | What to do |
 | --- | --- |
@@ -246,7 +246,7 @@ Handwrite v0.1 is a **character-based renderer**, not a neural handwriting synth
 
 ## Verification
 
-Node tests cover parsing, math shorthand, diagram topology, chart data and profile validation. To exercise the browser workflows, build the app, install Python Playwright and Chromium, and run the smoke tests against the static bundle.
+Node tests cover parsing, math shorthand, diagram topology, chart data and profile validation. To exercise the browser workflows, build the app, install Python Playwright and Chromium, and run the smoke tests against the static bundle. The long-document test also requires `pdfinfo` from Poppler.
 
 ```bash
 python -m pip install playwright
@@ -261,6 +261,8 @@ From a separate terminal inside the repository:
 python tests/smoke.py http://127.0.0.1:8765 public/owner-profile.json /tmp/handwrite-smoke
 python tests/assignment-smoke.py http://127.0.0.1:8765 /tmp/handwrite-assignment
 python tests/marker-smoke.py http://127.0.0.1:8765 /tmp/handwrite-marker
+python tests/diagram-smoke.py http://127.0.0.1:8765 /tmp/handwrite-diagram
+python tests/long-document-smoke.py http://127.0.0.1:8765 /tmp/handwrite-long-document
 ```
 
 The smoke tests exercise profile import and selection, mixed-content pagination, offline PDF/PNG export, persistence, phone-width layout, assignment header insertion/editing and black marker heading migration. Set `CHROMIUM_PATH` to use an existing Chromium executable.

@@ -3,13 +3,13 @@ import {colored,markerGlyph,type LoadedProfile,type Style,type LoadedGlyph} from
 export const A4={width:794,height:1123}
 export type Settings={size:number;lineHeight:number;margin:number;paper:'plain'|'ruled'|'grid';ink:string;headingInk:string;inkStrength:number;penWeight:number;pageNumbers:boolean;variation:boolean}
 export const defaults:Settings={size:26,lineHeight:1.94,margin:65,paper:'plain',ink:'#22385c',headingInk:'#111111',inkStrength:1.35,penWeight:.07,pageNumbers:true,variation:true}
-export interface Result{pages:HTMLCanvasElement[];fallback:string[];glyphCount:number;personalized:number;warnings:string[]}
+export interface Result{pages:HTMLCanvasElement[];pageCount:number;fallback:string[];glyphCount:number;personalized:number;warnings:string[]}
 const range=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))
 const hash=(s:string)=>{let n=2166136261;for(let i=0;i<s.length;i++)n=Math.imul(n^s.charCodeAt(i),16777619);return n>>>0}
 const replaceInline=(s:string)=>s.replace(/\$([^$]+)\$/g,(_,m)=>mathText(m))
-export function renderDocument(text:string,profile:LoadedProfile|null,settings:Settings,scale=1.4):Result{
+export function renderDocument(text:string,profile:LoadedProfile|null,settings:Settings,scale=1.4,options?:{onPage?:(canvas:HTMLCanvasElement,pageIndex:number)=>void;retainPages?:boolean}):Result{
  const cfg={...settings,size:range(settings.size,14,44),lineHeight:range(settings.lineHeight,1.2,2.3),margin:range(settings.margin,32,125)}, W=A4.width,H=A4.height,R=W-cfg.margin,B=H-cfg.margin-20
- const pages:HTMLCanvasElement[]=[];let ctx:CanvasRenderingContext2D;let y=0,markerBottom=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
+ const pages:HTMLCanvasElement[]=[];let pageCount=0,currentCanvas:HTMLCanvasElement;let ctx:CanvasRenderingContext2D;let y=0,markerBottom=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
  function font(size:number,style:Style){return `${style==='heading'?700:400} ${size*1.13}px Caveat, cursive`}
  function variants(ch:string,style:Style):LoadedGlyph[]|undefined{return profile?.glyphs[style]?.[ch]?.length?profile.glyphs[style][ch]:profile?.glyphs.body[ch]}
  function layoutString(s:string,size:number,style:Style){
@@ -69,11 +69,11 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    return out
  }
  function finish(){
-   if(cfg.pageNumbers){ctx.fillStyle='#6e756c';ctx.font='13px system-ui';ctx.textAlign='center';ctx.fillText(String(pages.length),W/2,H-30);ctx.textAlign='left'}
+   if(cfg.pageNumbers){ctx.fillStyle='#6e756c';ctx.font='13px system-ui';ctx.textAlign='center';ctx.fillText(String(pageCount),W/2,H-30);ctx.textAlign='left'}
+   options?.onPage?.(currentCanvas,pageCount-1)
  }
  function page(){
-   if(pages.length)finish()
-   if(pages.length>=70)throw Error('Document exceeds 70 pages. Split into smaller documents.')
+   if(pageCount)finish()
    const c=document.createElement('canvas');c.width=Math.round(W*scale);c.height=Math.round(H*scale);ctx=c.getContext('2d')!;ctx.scale(c.width/W,c.height/H);ctx.fillStyle='#fffefb';ctx.fillRect(0,0,W,H)
    if(cfg.paper!=='plain'){
      ctx.strokeStyle='#dae2e6';ctx.lineWidth=.65
@@ -82,7 +82,7 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
      if(cfg.paper==='grid'){for(let xx=cfg.margin;xx<W-22;xx+=22){ctx.beginPath();ctx.moveTo(xx,22);ctx.lineTo(xx,H-22);ctx.stroke()}}
      else{ctx.strokeStyle='#e8c0c0';ctx.beginPath();ctx.moveTo(cfg.margin-13,15);ctx.lineTo(cfg.margin-13,H-15);ctx.stroke()}
    }
-   pages.push(c);y=cfg.margin+cfg.size;markerBottom=0
+   currentCanvas=c;pageCount++;if(options?.retainPages!==false)pages.push(c);y=cfg.margin+cfg.size;markerBottom=0
  }
  const ensure=(height:number)=>{if(y+height>B)page()}
  function line(s:string,size=cfg.size,style:Style='body',indent=0,ink=style==='heading'?cfg.headingInk:cfg.ink,preserve=false){
@@ -146,7 +146,62 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    }
    rows.forEach((row,i)=>drawRow(row,i===0));y+=cfg.size*.45
  }
- function arrow(x:number,y1:number,y2:number){ctx.strokeStyle=cfg.ink;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,y1);ctx.lineTo(x,y2);ctx.lineTo(x-5,y2-7);ctx.moveTo(x,y2);ctx.lineTo(x+5,y2-7);ctx.stroke()}
+ // Diagram strokes use page-space coordinates, not device pixels. A stable
+ // seed makes previews, rerenders and high-resolution exports agree, without
+ // affecting glyph selection, layout, or the geometry of the paper.
+ function penPath(points:readonly (readonly [number,number])[],seed:string){
+   if(!points.length)return
+   ctx.moveTo(...points[0])
+   for(let i=1;i<points.length;i++){
+     const [x1,y1]=points[i-1], [x2,y2]=points[i]
+     const dx=x2-x1,dy=y2-y1,length=Math.hypot(dx,dy)
+     if(length<.01)continue
+     const nx=-dy/length,ny=dx/length
+     // A slow drift and smaller irregular movements resemble a pen guided
+     // by hand, rather than a jagged line. Tiny arrowheads and bars stay tidy.
+     const count=Math.max(2,Math.ceil(length/34))
+     const amplitude=Math.min(3.3,length*.075,.85+length*.016)
+     const sign=(hash(seed+':'+i)&1)?1:-1
+     for(let j=1;j<=count;j++){
+       const t=j/count
+       const drift=(sign*.59+((hash(seed+':'+i+':'+j)>>>8)/16777215-.5)*1.1)*amplitude
+       const mid=(j-.5)/count
+       const bend=Math.sin(Math.PI*mid)*drift
+       // All stroke joins, and especially connector endpoints, remain exact.
+       const end=j===count?0:Math.sin(Math.PI*t)*drift*.68
+       ctx.quadraticCurveTo(x1+dx*mid+nx*bend,y1+dy*mid+ny*bend,x1+dx*t+nx*end,y1+dy*t+ny*end)
+     }
+   }
+ }
+ function penStyle(seed:string,width:number){
+   ctx.strokeStyle=cfg.ink
+   ctx.lineCap='round';ctx.lineJoin='round'
+   ctx.lineWidth=width*(.88+(hash(seed)%100)/400)+cfg.penWeight*.5
+ }
+ function penBox(x:number,top:number,w:number,h:number,seed:string,fill?:string){
+   if(w<=0||h<=0)return
+   ctx.save();penStyle(seed,1.35)
+   // Keep the center of each horizontal edge anchored for arrow joins, while
+   // the four corners can drift a little like a manually drawn rectangle.
+   // Clamp drift in small chart bars to preserve their relative lengths.
+   const corner=Math.min(2.3,w*.12,h*.08)
+   const jitter=(i:number)=>((hash(seed+':corner:'+i)%1001)/500-1)*corner
+   const tl:[number,number]=[x+jitter(0),top+jitter(1)]
+   const tr:[number,number]=[x+w+jitter(2),top+jitter(3)]
+   const br:[number,number]=[x+w+jitter(4),top+h+jitter(5)]
+   const bl:[number,number]=[x+jitter(6),top+h+jitter(7)]
+   ctx.beginPath();penPath([tl,[x+w/2,top],tr,br,[x+w/2,top+h],bl,tl],seed)
+   ctx.closePath()
+   if(fill){ctx.fillStyle=fill;ctx.fill()}
+   ctx.stroke();ctx.restore()
+ }
+ function penArrow(points:[number,number][],seed:string,headW=5,headH=7){
+   const [x,y2]=points[points.length-1]
+   ctx.save();penStyle(seed,1.45);ctx.beginPath();penPath(points,seed)
+   penPath([[x-headW,y2-headH],[x,y2],[x+headW,y2-headH]],seed+':head')
+   ctx.stroke();ctx.restore()
+ }
+ function arrow(x:number,y1:number,y2:number,seed:string){penArrow([[x,y1],[x,y2]],seed)}
  function flow(t:string){
    const nodes=flowNodes(t);if(!nodes.length)return
    const boxWidth=Math.min(R-cfg.margin,430),bx=(W-boxWidth)/2,size=cfg.size*.85
@@ -154,9 +209,9 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
      const lines=wrap(nodes[i],size,'body',boxWidth-24),h=Math.max(45,lines.length*size*1.3+18)
      if(h>B-cfg.margin-20){line(nodes[i],size);warnings.push('One flow node was too tall and is shown as text.');continue}
      ensure(h+30);const top=y-size*.75
-     rect(bx,top,boxWidth,h)
+     penBox(bx,top,boxWidth,h,'flow:'+i+':'+nodes[i])
      lines.forEach((s,j)=>textAt(s,W/2-measure(s,size,'body')/2,top+size+8+j*size*1.3,size,'body',cfg.ink,boxWidth-24))
-     if(i<nodes.length-1)arrow(W/2,top+h,top+h+20)
+     if(i<nodes.length-1)arrow(W/2,top+h,top+h+20,'flow-arrow:'+i+':'+nodes[i])
      y+=h+28
    }
  }
@@ -168,9 +223,8 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    if(height>B-cfg.margin-20){warnings.push('Diagram too tall; showing source text.');t.split('\n').forEach(s=>line(s));return}
    ensure(height);const top=y-size*.75;const positions=new Map<string,{x:number;y:number;w:number}>()
    g.rows.forEach((row,i)=>{const slot=(R-cfg.margin)/row.length;row.forEach((name,j)=>{const w=Math.min(200,slot-12);positions.set(name,{x:cfg.margin+slot*(j+.5),y:top+i*rowH,w})})})
-   ctx.strokeStyle=cfg.ink;ctx.lineWidth=1.4
-   for(const e of g.edges){const a=positions.get(e.from)!,b=positions.get(e.to)!;if(a===b)continue;const x1=a.x,y1=a.y+boxH,x2=b.x,y2=b.y,mid=(y1+y2)/2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1,mid);ctx.lineTo(x2,mid);ctx.lineTo(x2,y2);ctx.lineTo(x2-4,y2-6);ctx.moveTo(x2,y2);ctx.lineTo(x2+4,y2-6);ctx.stroke()}
-   for(const [name,p] of positions){ctx.fillStyle='#fffefb';ctx.fillRect(p.x-p.w/2,p.y,p.w,boxH);rect(p.x-p.w/2,p.y,p.w,boxH);textAt(name,p.x-Math.min(measure(name,size,'body'),p.w-12)/2,p.y+boxH*.65,size,'body',cfg.ink,p.w-12)}
+   for(const e of g.edges){const a=positions.get(e.from)!,b=positions.get(e.to)!;if(a===b)continue;const x1=a.x,y1=a.y+boxH,x2=b.x,y2=b.y,mid=(y1+y2)/2;penArrow([[x1,y1],[x1,mid],[x2,mid],[x2,y2]],'edge:'+e.from+':'+e.to,4,6)}
+   for(const [name,p] of positions){penBox(p.x-p.w/2,p.y,p.w,boxH,'node:'+name,'#fffefb');textAt(name,p.x-Math.min(measure(name,size,'body'),p.w-12)/2,p.y+boxH*.65,size,'body',cfg.ink,p.w-12)}
    if(g.cyclic)warnings.push('Cyclic graph uses a compact layout; verify overlapping connections.')
    y+=height
  }
@@ -178,7 +232,7 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    const data=chartData(t);if(!data.length){line(t);warnings.push('Chart needs one Label: number per line.');return}
    if(data.some(d=>d.value<0)){warnings.push('Negative chart values are shown as text.');data.forEach(d=>line(d.label+': '+d.value));return}
    const max=Math.max(1,...data.map(d=>d.value)), labelW=Math.min(180,(R-cfg.margin)*.3),size=cfg.size*.75,h=size*1.75,barW=R-cfg.margin-labelW-70
-   for(const d of data){ensure(h);textAt(d.label,cfg.margin,y,size,'body',cfg.ink,labelW-8);ctx.strokeStyle=cfg.ink;ctx.fillStyle='#e7eef3';ctx.fillRect(cfg.margin+labelW,y-size*.75,barW*d.value/max,size);ctx.strokeRect(cfg.margin+labelW,y-size*.75,barW*d.value/max,size);textAt(String(d.value),cfg.margin+labelW+barW+8,y,size,'body',cfg.ink,60);y+=h}
+   for(const d of data){ensure(h);textAt(d.label,cfg.margin,y,size,'body',cfg.ink,labelW-8);penBox(cfg.margin+labelW,y-size*.75,barW*d.value/max,size,'bar:'+d.label,'#e7eef3');textAt(String(d.value),cfg.margin+labelW+barW+8,y,size,'body',cfg.ink,60);y+=h}
    y+=cfg.size*.4
  }
  function formula(raw:string){
@@ -201,5 +255,5 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    else if(block.kind==='chart')chart(block.text)
  }
  finish()
- return {pages,fallback:Array.from(fallback).sort(),glyphCount,personalized,warnings}
+ return {pages,pageCount,fallback:Array.from(fallback).sort(),glyphCount,personalized,warnings}
 }
