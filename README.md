@@ -234,7 +234,7 @@ Use handwriting samples you own or have permission to use. Handwrite is intended
 
 ## Scope and limitations
 
-Handwrite v0.1 is a **character-based renderer**, not a neural handwriting synthesis model. It preserves captured ink shapes and measured spacing but does not recreate exact cursive joins, continuous pen motion or the writer's pressure dynamics. Unseen characters fall back to a font and are identified in the UI. Flowchart and branching-diagram borders and arrows, and chart outlines, have gently irregular, repeatable pen strokes. Full LaTeX, arbitrary matrices, freehand sketches, unrestricted diagram layouts, rich-document imports and automated browser-side profile training are not implemented. Very large documents remain subject to available browser memory, export processing time and local storage capacity.
+Handwrite v0.1 is a **character-based renderer**, not a neural handwriting synthesis model. It preserves captured ink shapes and measured spacing but does not recreate exact cursive joins, continuous pen motion or the writer's pressure dynamics. Unseen characters fall back to a font and are identified in the UI. Table grids, flowchart and branching-diagram borders and arrows, and chart outlines have gently irregular, repeatable pen strokes. Full LaTeX, arbitrary matrices, freehand sketches, unrestricted diagram layouts, rich-document imports and automated browser-side profile training are not implemented. Very large documents remain subject to available browser memory, export processing time and local storage capacity.
 
 | Symptom | What to do |
 | --- | --- |
@@ -262,6 +262,7 @@ python tests/smoke.py http://127.0.0.1:8765 public/owner-profile.json /tmp/handw
 python tests/assignment-smoke.py http://127.0.0.1:8765 /tmp/handwrite-assignment
 python tests/marker-smoke.py http://127.0.0.1:8765 /tmp/handwrite-marker
 python tests/diagram-smoke.py http://127.0.0.1:8765 /tmp/handwrite-diagram
+python tests/table-smoke.py http://127.0.0.1:8765 /tmp/handwrite-table
 python tests/long-document-smoke.py http://127.0.0.1:8765 /tmp/handwrite-long-document
 ```
 

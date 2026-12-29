@@ -9,7 +9,7 @@ const hash=(s:string)=>{let n=2166136261;for(let i=0;i<s.length;i++)n=Math.imul(
 const replaceInline=(s:string)=>s.replace(/\$([^$]+)\$/g,(_,m)=>mathText(m))
 export function renderDocument(text:string,profile:LoadedProfile|null,settings:Settings,scale=1.4,options?:{onPage?:(canvas:HTMLCanvasElement,pageIndex:number)=>void;retainPages?:boolean}):Result{
  const cfg={...settings,size:range(settings.size,14,44),lineHeight:range(settings.lineHeight,1.2,2.3),margin:range(settings.margin,32,125)}, W=A4.width,H=A4.height,R=W-cfg.margin,B=H-cfg.margin-20
- const pages:HTMLCanvasElement[]=[];let pageCount=0,currentCanvas:HTMLCanvasElement;let ctx:CanvasRenderingContext2D;let y=0,markerBottom=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0
+ const pages:HTMLCanvasElement[]=[];let pageCount=0,currentCanvas:HTMLCanvasElement;let ctx:CanvasRenderingContext2D;let y=0,markerBottom=0;const fallback=new Set<string>(),warnings:string[]=[];let glyphCount=0,personalized=0,serial=0,tableSerial=0
  function font(size:number,style:Style){return `${style==='heading'?700:400} ${size*1.13}px Caveat, cursive`}
  function variants(ch:string,style:Style):LoadedGlyph[]|undefined{return profile?.glyphs[style]?.[ch]?.length?profile.glyphs[style][ch]:profile?.glyphs.body[ch]}
  function layoutString(s:string,size:number,style:Style){
@@ -125,11 +125,35 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
    ensure(cfg.size*1.3);ctx.strokeStyle='#171717';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(cfg.margin,y-cfg.size*.38);ctx.lineTo(R,y-cfg.size*.38);ctx.stroke()
    y+=cfg.size*.8
  }
- function rect(x:number,top:number,w:number,h:number){ctx.strokeStyle=cfg.ink;ctx.lineWidth=1.2;ctx.strokeRect(x,top,w,h)}
+ // Draw every shared table boundary once, with connected pen strokes.
+ // Cell text retains its original rectangular layout and padding.
  function table(rows:string[][]){
    if(!rows.length)return
    const cols=Math.max(...rows.map(r=>r.length));if(cols>12){warnings.push('Table has more than 12 columns; printed as labeled rows.');rows.forEach(r=>line(r.join(' | '),cfg.size*.82));return}
    const size=cfg.size*.8, cw=(R-cfg.margin)/cols, lh=size*1.35, pad=8
+   const tableSeed='table:'+tableSerial++
+   let gridRow=0
+   let shared:{page:number;bottom:number;points:[number,number][]}|undefined
+   function boundary(height:number,seed:string):[number,number][]{
+     const jitter=(key:string,amount:number)=>((hash(seed+key)%1001)/500-1)*amount
+     return Array.from({length:cols+1},(_,col)=>[
+       cfg.margin+col*cw+jitter(':x'+col,Math.min(1.65,cw*.08)),
+       height+jitter(':y'+col,1.45)
+     ])
+   }
+   function gridStroke(points:[number,number][],seed:string){
+     ctx.save();penStyle(seed,1.2);ctx.beginPath();penPath(points,seed);ctx.stroke();ctx.restore()
+   }
+   function drawGrid(top:number,height:number){
+     const seed=tableSeed+':'+gridRow++
+     const joins=shared?.page===pageCount&&Math.abs(shared.bottom-top)<.01
+     const upper=joins&&shared?shared.points:boundary(top,seed+':top')
+     const lower=boundary(top+height,seed+':bottom')
+     if(!joins)gridStroke(upper,seed+':top-edge')
+     for(let col=0;col<=cols;col++)gridStroke([upper[col],lower[col]],seed+':column:'+col)
+     gridStroke(lower,seed+':bottom-edge')
+     shared={page:pageCount,bottom:top+height,points:lower}
+   }
    const drawRow=(row:string[],header:boolean)=>{
      const style:Style=header?'heading':'body';const ink=header?cfg.headingInk:cfg.ink
      const cells=Array.from({length:cols},(_,i)=>wrap(row[i]||'',size,style,cw-2*pad))
@@ -140,13 +164,14 @@ export function renderDocument(text:string,profile:LoadedProfile|null,settings:S
        if(y+lh*2>B)page()
        const take=Math.max(1,Math.min(rn-offset,Math.floor((B-y-pad*2)/lh)))
        const height=take*lh+pad*2, top=y-size*.75
-       cells.forEach((lines,col)=>{rect(cfg.margin+col*cw,top,cw,height);lines.slice(offset,offset+take).forEach((s,j)=>textAt(s,cfg.margin+col*cw+pad,top+pad+size*.8+j*lh,size,style,ink,cw-2*pad))})
+       drawGrid(top,height)
+       cells.forEach((lines,col)=>lines.slice(offset,offset+take).forEach((s,j)=>textAt(s,cfg.margin+col*cw+pad,top+pad+size*.8+j*lh,size,style,ink,cw-2*pad)))
        y+=height;offset+=take
      }
    }
    rows.forEach((row,i)=>drawRow(row,i===0));y+=cfg.size*.45
  }
- // Diagram strokes use page-space coordinates, not device pixels. A stable
+ // Pen strokes use page-space coordinates, not device pixels. A stable
  // seed makes previews, rerenders and high-resolution exports agree, without
  // affecting glyph selection, layout, or the geometry of the paper.
  function penPath(points:readonly (readonly [number,number])[],seed:string){
